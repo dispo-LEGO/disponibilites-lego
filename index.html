@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Disponibilités</title>
+  <style>
+    body { font-family: Arial; padding: 20px; background:#f5f5f5; }
+    .container { max-width: 800px; margin:auto; background:white; padding:20px; border-radius:10px; }
+    h1 { text-align:center; margin-bottom:5px; }
+    h2 { text-align:center; margin-top:0; font-weight:normal; }
+    .warning { text-align:center; color:red; font-size:14px; margin-top:5px; font-weight: bold; }
+    .month-title { text-align:center; font-weight:bold; font-size:20px; margin-top:20px; }
+
+    table { width:100%; border-collapse: collapse; margin-top:10px; }
+    th, td { border:1px solid #ddd; padding:8px; text-align:center; cursor:pointer; }
+    th { background:#eee; }
+
+    .nav { display:flex; justify-content:space-between; margin-top:20px; }
+    button { padding:10px 15px; border:none; border-radius:5px; cursor:pointer; }
+
+    .submit { background:#4CAF50; color:white; width:30%; margin: 20px auto; display: block; }
+    input[type="text"] { width:100%; padding:8px; margin-top:10px; margin-bottom: 20px; }
+
+    button:disabled { background: #ccc; cursor: not-allowed; opacity: 0.6; }
+    button:hover:not(:disabled) { transform: scale(1.05); background:#bdbdbd; opacity:1; }
+
+    .closed td {
+      background:#e0e0e0;
+      color:#777;
+      font-weight: bold;
+      cursor:not-allowed;
+    }
+
+    .selected-dispo { background:#c8f7c5; }
+    .selected-indispo { background:#f7c5c5; }
+    .selected-dej { background:#ffe0b2; }
+
+    #loadingBox {
+      display: none;
+      margin: 20px auto;
+      width: 80%;
+      text-align: center;
+    }
+
+    #loadingText {
+      margin-bottom: 8px;
+      font-weight: bold;
+      color: #4CAF50;
+    }
+
+    #loadingTrack {
+      width: 100%;
+      height: 10px;
+      background: #ddd;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    #loadingBar {
+      width: 0%;
+      height: 100%;
+      background: #4CAF50;
+      transition: width 0.3s ease;
+    }
+  </style>
+</head>
+
+<body>
+<div class="container">
+  <h1>Disponibilité exposition LEGO</h1>
+  <h2>Période du 23/05/2026 au 04/10/2026</h2>
+  <div class="warning">ATTENTION : Calendrier indicatif, les horaires ne sont pas encore définis</div>
+
+  <br><br><br>
+
+  <label>Prénom / NOM :</label>
+  <input type="text" id="name" />
+
+  <label>Email :</label>
+  <input type="text" id="email" />
+
+  <label>Téléphone :</label>
+  <input type="text" id="tel" />
+
+  <br>
+
+  <div id="table-container"></div>
+
+  <div class="nav">
+    <button id="prevBtn" onclick="prevMonth()">← Précédent</button>
+    <button id="nextBtn" onclick="nextMonth()">Suivant →</button>
+  </div>
+
+  <button id="submitBtn" class="submit" onclick="submitForm()">Envoyer</button>
+
+  <div id="loadingBox">
+    <div id="loadingText">Envoi en cours...</div>
+    <div id="loadingTrack">
+      <div id="loadingBar"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const months = [4,5,6,7,8,9];
+const monthNames = ["MAI","JUIN","JUILLET","AOÛT","SEPTEMBRE","OCTOBRE"];
+
+const startDate = new Date(2026,4,23);
+const endDate = new Date(2026,9,4);
+
+let currentMonthIndex = 0;
+let data = JSON.parse(localStorage.getItem("formData")) || {};
+let isSubmitting = false;
+
+function saveLocal() {
+  localStorage.setItem("formData", JSON.stringify(data));
+}
+
+function isClosed(dateObj) {
+  const day = dateObj.getDay();
+  const dayNum = dateObj.getDate();
+  const month = dateObj.getMonth();
+
+  const isJuneBlock = (month === 5 && dayNum >= 7 && dayNum <= 13);
+  const blockedMonths = [4,5,8,9];
+  const isMondayTuesday = (day === 1 || day === 2);
+
+  if (isJuneBlock) return true;
+  if (blockedMonths.includes(month) && isMondayTuesday) return true;
+
+  return false;
+}
+
+function selectCell(key, value) {
+  if (isSubmitting) return;
+
+  data[key] = value;
+  saveLocal();
+  generateTable(currentMonthIndex);
+}
+
+function generateTable(monthIndex) {
+  const year = 2026;
+  const month = months[monthIndex];
+  const container = document.getElementById("table-container");
+  container.innerHTML = "";
+
+  const title = document.createElement("div");
+  title.className = "month-title";
+  title.textContent = monthNames[monthIndex] + " " + year;
+  container.appendChild(title);
+
+  let firstDay = 1;
+  let lastDay = new Date(year, month + 1, 0).getDate();
+
+  if (month === 4) firstDay = 23;
+  if (month === 9) lastDay = 4;
+
+  const date = new Date(year, month, firstDay);
+  const table = document.createElement("table");
+
+  table.innerHTML = `
+    <tr>
+      <th>Date</th>
+      <th>Disponible</th>
+      <th>Indisponible</th>
+      <th>Renfort Dej</th>
+    </tr>`;
+
+  while (date.getMonth() === month && date.getDate() <= lastDay) {
+    const keyDate = new Date(date);
+
+    const day = date.getDate().toString().padStart(2,'0');
+    const m = (month+1).toString().padStart(2,'0');
+    const key = `${day}/${m}/${2026}`;
+
+    const closed = isClosed(keyDate);
+    const value = data[key];
+
+    const tr = document.createElement("tr");
+
+    if (closed) {
+      tr.classList.add("closed");
+      tr.innerHTML = `<td>${key}</td><td colspan="3">Fermée</td>`;
+    } else {
+      tr.innerHTML = `
+        <td onclick="selectCell('${key}','dispo')">${key}</td>
+        <td onclick="selectCell('${key}','dispo')" class="${value==='dispo'?'selected-dispo':''}">✔</td>
+        <td onclick="selectCell('${key}','indispo')" class="${value==='indispo'?'selected-indispo':''}">✖</td>
+        <td onclick="selectCell('${key}','dej')" class="${value==='dej'?'selected-dej':''}">RD</td>
+      `;
+    }
+
+    table.appendChild(tr);
+    date.setDate(date.getDate() + 1);
+  }
+
+  container.appendChild(table);
+  updateButtons();
+}
+
+function updateButtons() {
+  document.getElementById("prevBtn").disabled = currentMonthIndex === 0 || isSubmitting;
+  document.getElementById("nextBtn").disabled = currentMonthIndex === months.length - 1 || isSubmitting;
+}
+
+function prevMonth() {
+  if (isSubmitting) return;
+
+  if (currentMonthIndex > 0) {
+    currentMonthIndex--;
+    generateTable(currentMonthIndex);
+  }
+}
+
+function nextMonth() {
+  if (isSubmitting) return;
+
+  if (currentMonthIndex < months.length - 1) {
+    currentMonthIndex++;
+    generateTable(currentMonthIndex);
+  }
+}
+
+function startLoading() {
+  isSubmitting = true;
+
+  const submitBtn = document.getElementById("submitBtn");
+  const loadingBox = document.getElementById("loadingBox");
+  const loadingBar = document.getElementById("loadingBar");
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Envoi en cours...";
+
+  loadingBox.style.display = "block";
+  loadingBar.style.width = "20%";
+
+  updateButtons();
+
+  let progress = 20;
+
+  const interval = setInterval(function() {
+    progress += 10;
+
+    if (progress < 90) {
+      loadingBar.style.width = progress + "%";
+    }
+  }, 300);
+
+  return interval;
+}
+
+function stopLoading(interval) {
+  clearInterval(interval);
+
+  isSubmitting = false;
+
+  const submitBtn = document.getElementById("submitBtn");
+  const loadingBox = document.getElementById("loadingBox");
+  const loadingBar = document.getElementById("loadingBar");
+
+  submitBtn.disabled = false;
+  submitBtn.textContent = "Envoyer";
+
+  loadingBox.style.display = "none";
+  loadingBar.style.width = "0%";
+
+  updateButtons();
+}
+
+function finishLoading(interval) {
+  clearInterval(interval);
+
+  const loadingBar = document.getElementById("loadingBar");
+
+  loadingBar.style.width = "100%";
+}
+
+function submitForm() {
+  if (isSubmitting) {
+    return;
+  }
+
+  const name = document.getElementById("name").value.trim();
+  const email = document.getElementById("email")?.value?.trim();
+  const tel = document.getElementById("tel")?.value?.trim();
+
+  if (!name || !email || !tel) {
+    alert("Merci de remplir tous les champs");
+    return;
+  }
+
+  let d = new Date(startDate);
+  const missing = [];
+
+  while (d <= endDate) {
+    const day = d.getDate().toString().padStart(2,'0');
+    const m = (d.getMonth()+1).toString().padStart(2,'0');
+    const key = `${day}/${m}/${d.getFullYear()}`;
+
+    if (!data[key] && !isClosed(d)) {
+      missing.push(key);
+    }
+
+    d.setDate(d.getDate() + 1);
+  }
+
+  if (missing.length) {
+    alert("Il manque :\n" + missing.slice(0,10).join("\n"));
+    return;
+  }
+
+  if (!confirm("Voulez-vous confirmer vos choix ?")) {
+    return;
+  }
+
+  const loadingInterval = startLoading();
+
+  fetch("https://script.google.com/macros/s/AKfycbw3E6vNioLWO41hqO7ZRe8n2GzXxWQslqnGr4YMkAXdJBs3NckEvrbK81IC-v8_L6I/exec", {
+    method: "POST",
+    body: new URLSearchParams({
+      name: name,
+      email: email,
+      tel: tel,
+      data: JSON.stringify(data)
+    })
+  })
+  .then(function(response) {
+    finishLoading(loadingInterval);
+
+    localStorage.removeItem("formData");
+
+    setTimeout(function() {
+      window.location.href = "confirmation.html";
+    }, 400);
+  })
+  .catch(function(err) {
+    console.error("ERREUR FETCH :", err);
+    alert("Erreur d'envoi");
+    stopLoading(loadingInterval);
+  });
+}
+
+generateTable(currentMonthIndex);
+updateButtons();
+
+console.log("DATA FRONT:", data);
+console.log(Object.keys(data));
+</script>
+</body>
+</html>
